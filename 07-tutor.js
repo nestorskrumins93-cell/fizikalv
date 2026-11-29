@@ -1,7 +1,7 @@
 /* ===== 07 fizikas skolotājs (strādā pārlūkā, bez interneta) ===== */
 (function () {
   const { esc, fmt, store } = FZ;
-  const kb = [
+  const kb = FZ.tutorKB = [
     { keys: ["kermen", "viela", "paradib"], title: "Ķermenis, viela, parādība", l: [
       "Fizikālais ķermenis ir priekšmets (galds, bumba). Viela ir tas, no kā tas ir veidots (koks, dzelzs). Parādība ir pārmaiņa dabā (kušana, krišana).",
       "Piemērs: glāze ir ķermenis, stikls — viela. Ledus gabals ir ķermenis, ledus — viela, bet tā kušana — parādība. Biežākā kļūda ir sajaukt ķermeni ar vielu.",

@@ -253,3 +253,7 @@ canvas.sim { width:100%; display:block; border-radius:14px; background:rgba(0,0,
 .brand img { width:32px; height:auto; flex:none; }
 .brand-mini { display:inline-flex; align-items:center; gap:8px; }
 .brand-mini img { height:22px; width:auto; }
+
+/* formulu rāmīši šaurajā simulācijas panelī nedrīkst pārsniegt malu */
+.simcalc-equations .formula { display:block; max-width:100%; font-size:.78rem; padding:4px 7px; overflow-wrap:anywhere; white-space:normal; }
+.simcalc-fields .f:has(select) { grid-column:1 / -1; }

@@ -224,6 +224,7 @@
         ["Strāvas zaros", "I₁ = U / R₁ ; I₂ = U / R₂", "I₁ = " + q(r.I1) + " A ; I₂ = " + q(r.I2) + " A"],
         ["Kopējā strāva", "I = I₁ + I₂", "I = " + q(r.I1) + " + " + q(r.I2) + " = " + q(r.I) + " A"]]; }
   };
+  FZ.simEQ = EQ; // ļauj citiem moduļiem pievienot savu formulu bloku
   function eqHTML(sim, p, st) {
     const f = EQ[sim.id]; if (!f) return "";
     return "<h3 style='margin:0 0 8px'>📐 Formulas un aprēķins</h3>" + f(p, st).map(r => '<div class="eq"><small>' + esc(r[0]) + '</small><div class="formula">' + esc(r[1]) + '</div><div class="eqnum">' + esc(r[2]) + "</div></div>").join("");
@@ -241,7 +242,7 @@
     calcFields.innerHTML = sim.params.map(q => q.type === "select"
       ? '<label class="f">' + esc(q.label) + '<select data-cp="' + q.id + '">' + q.options.map(o => '<option value="' + esc(o[0]) + '"' + (o[0] === q.value ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select></label>"
       : '<label class="f">' + esc(q.label) + ' (' + esc(q.unit || "bez mērvienības") + ')<input type="number" data-cp="' + q.id + '" min="' + q.min + '" max="' + q.max + '" step="' + q.step + '" value="' + q.value + '"></label>').join("") +
-      '<label class="f">Laiks t (s)<input type="number" data-cp="calcTime" min="0" max="60" step="0.1" value="1"></label>';
+      (sim.bezLaika ? "" : '<label class="f">Laiks t (s)<input type="number" data-cp="calcTime" min="0" max="60" step="0.1" value="1"></label>');
 
     let st = sim.reset(p), running = true, elapsed = 0, calcError = false, lastRender = 0, last = performance.now(), raf, W = 600;
     const H = 250;
@@ -280,7 +281,7 @@
     function renderResults(force) {
       if (calcError) return;
       const t = timeOf(), values = sim.read(p, st);
-      if (!values.some(v => /^Laiks/.test(v[0]))) values.push(["Laiks t", fmt(t) + " s"]);
+      if (!sim.bezLaika && !values.some(v => /^Laiks/.test(v[0]))) values.push(["Laiks t", fmt(t) + " s"]);
       if (sim.id === "pendulum") values.push(["Svārstību skaits", fmt(t / (2 * PI * Math.sqrt(p.L / p.g)))]);
       if (sim.id === "waves") values.push(["Svārstību skaits", fmt(t * p.f)]);
       if (sim.id === "circuit") values.push(["Elektriskais lādiņš Q = I·t", fmt(sim.calc(p).I * t) + " C"]);
@@ -310,8 +311,8 @@
         }
       }
       const timeField = FZ.$('[data-cp="calcTime"]', calcBox);
-      const timeValue = FZ.parseNum(timeField.value);
-      if (!isFinite(timeValue) || timeValue < 0 || timeValue > 60) {
+      const timeValue = timeField ? FZ.parseNum(timeField.value) : 0;
+      if (timeField && (!isFinite(timeValue) || timeValue < 0 || timeValue > 60)) {
         calcError = true;
         calcResult.innerHTML = '<p class="no">Laikam jābūt no 0 līdz 60 sekundēm.</p>'; calcResult._h = null;
         return;
@@ -353,6 +354,8 @@
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", fit); };
   }
+
+  FZ.mountSim = mount; // ļauj ievietot simulāciju arī nodarbībā
 
   FZ.views.sims = function (root, rest) {
     const id = rest && rest[0], sim = sims.find(s => s.id === id);
