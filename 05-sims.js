@@ -43,7 +43,7 @@
     /* ---------- Vienmērīga kustība ---------- */
     { id: "motion", icon: "🚗", title: "Vienmērīga kustība", desc: "Maini ātrumu un vēro, kā ceļš aug līdzmērīgi ar laiku.",
       theory: "s = v·t",
-      params: [{ id: "v", label: "Ātrums", unit: "m/s", min: 1, max: 30, step: 1, value: 10 }],
+      params: [{ id: "v", label: "Ātrums", unit: "m/s", min: 1, max: 300, step: 1, value: 10 }],
       reset: () => ({ t: 0, hold: 0 }),
       step(st, p, dt) { st.t = Math.min(60, st.t + dt); },
       draw(ctx, W, H, p, st, c) {
