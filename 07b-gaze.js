@@ -1,6 +1,12 @@
 /* ===== 07b ideālā gāze un iekšējā enerģija: simulācija, nodarbība, skolotāja ieraksti ===== */
 /* Šis fails jāielādē PĒC 05-sims.js, 06-lesson.js un 07-tutor.js, bet PIRMS 08-app.js. */
 (function () {
+  /* ---------- pārbaude: vai ir ielādēts viss, kas nepieciešams ---------- */
+  if (typeof FZ === "undefined") { console.error("07b: objekts FZ nav ielādēts — pārbaudi skriptu secību failā index.html"); return; }
+  const VAJADZIGIE = ["esc", "fmt", "parseNum", "store", "sims", "mountSim", "tasks", "quiz", "topics", "toast", "$", "$$"];
+  const TRUKST = VAJADZIGIE.filter(k => FZ[k] === undefined);
+  if (TRUKST.length) console.error("07b: objektā FZ trūkst: " + TRUKST.join(", ") + " — pārbaudi, vai 05, 06 un 07 faili ir ielādēti pirms šī faila");
+
   const { esc, fmt, parseNum, store, shuffle } = FZ;
 
   /* ---------- konstantes (no PDF) ---------- */
@@ -10,7 +16,7 @@
 
   /* gāzu veidi: brīvības pakāpes i un molmasa M (kg/mol) */
   const GAZES = {
-    viena: { nosaukums: "Vienatoma (He)", i: 3, M: 0.004, piemeri: "He, Ne, Ar" },
+    viena: { nosaukums: "Vienatomu (He)", i: 3, M: 0.004, piemeri: "He, Ne, Ar" },
     diva: { nosaukums: "Divatomu (O₂)", i: 5, M: 0.032, piemeri: "H₂, N₂, O₂, gaiss" },
     daudz: { nosaukums: "Daudzatomu (CO₂)", i: 6, M: 0.044, piemeri: "CO₂, H₂O, CH₄" }
   };
@@ -33,6 +39,11 @@
     return ATRUMA_MERKS * Math.sqrt(3 * R * p.T / GAZES[p.veids].M) / PIKSELI_UZ_VIENIBU;
   }
   function gausa() { return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); }
+  function jaunaDalina(p, atrums) { // jauna daļiņa ar nejaušu vietu un ātrumu
+    const sigma = atrums / Math.SQRT2;
+    return { x: Math.random() * p.V, y: Math.random() * TRAUKA_AUGSTUMS, vx: gausa() * sigma, vy: gausa() * sigma };
+  }
+  const dalinuSkaits = p => Math.max(2, Math.min(100, Math.round(p.nu * 20)));
 
   const gazesSimulacija = {
     id: "gaze", icon: "🎈", title: "Ideālā gāze",
@@ -46,18 +57,31 @@
       { id: "nu", label: "Vielas daudzums ν", unit: "mol", min: 0.1, max: 5, step: 0.1, value: 1 }
     ],
     reset(p) {
-      const skaits = Math.max(2, Math.min(100, Math.round(p.nu * 20))), sigma = attelotuAtrumu(p) / Math.SQRT2, dalinas = [];
-      for (let k = 0; k < skaits; k++) dalinas.push({ x: Math.random() * p.V, y: Math.random() * TRAUKA_AUGSTUMS, vx: gausa() * sigma, vy: gausa() * sigma });
-      return { dalinas, zibsnis: 0, t: 0 };
+      const atrums = attelotuAtrumu(p), dalinas = [];
+      for (let k = 0; k < dalinuSkaits(p); k++) dalinas.push(jaunaDalina(p, atrums));
+      return { dalinas, zibsnis: 0, t: 0, atrums };
     },
     step(st, p, dt) {
       st.t += dt; st.zibsnis = Math.max(0, st.zibsnis - dt);
+      /* ja mainīta temperatūra vai gāzes veids, pielāgo visu daļiņu ātrumus */
+      const jaunais = attelotuAtrumu(p);
+      if (st.atrums && Math.abs(jaunais - st.atrums) > 1e-9) {
+        const k = jaunais / st.atrums;
+        for (const d of st.dalinas) { d.vx *= k; d.vy *= k; }
+      }
+      st.atrums = jaunais;
+      /* ja mainīts vielas daudzums, pielāgo daļiņu skaitu */
+      const merkis = dalinuSkaits(p);
+      while (st.dalinas.length < merkis) st.dalinas.push(jaunaDalina(p, jaunais));
+      if (st.dalinas.length > merkis) st.dalinas.length = merkis;
       for (const d of st.dalinas) {
         d.x += d.vx * dt; d.y += d.vy * dt;
-        if (d.x < 0) { d.x = -d.x; d.vx = -d.vx; }
-        if (d.x > p.V) { d.x = 2 * p.V - d.x; d.vx = -d.vx; st.zibsnis = 0.12; } // sitiens pret virzuli
-        if (d.y < 0) { d.y = -d.y; d.vy = -d.vy; }
-        if (d.y > TRAUKA_AUGSTUMS) { d.y = 2 * TRAUKA_AUGSTUMS - d.y; d.vy = -d.vy; }
+        if (d.x < 0) { d.x = -d.x; d.vx = Math.abs(d.vx); }
+        if (d.x > p.V) { d.x = Math.max(0, 2 * p.V - d.x); d.vx = -Math.abs(d.vx); st.zibsnis = 0.12; } // sitiens pret virzuli
+        if (d.y < 0) { d.y = -d.y; d.vy = Math.abs(d.vy); }
+        if (d.y > TRAUKA_AUGSTUMS) { d.y = 2 * TRAUKA_AUGSTUMS - d.y; d.vy = -Math.abs(d.vy); }
+        /* drošība: daļiņa nekad neizkļūst ārpus trauka (piem., ja tilpumu strauji samazina) */
+        d.x = Math.min(Math.max(d.x, 0), p.V); d.y = Math.min(Math.max(d.y, 0), TRAUKA_AUGSTUMS);
       }
     },
     draw(ctx, W, H, p, st, c) {
@@ -79,18 +103,18 @@
     },
     read(p) {
       const g = GAZES[p.veids], V = p.V * 1e-3, spiediens = p.nu * R * p.T / V, U = g.i / 2 * p.nu * R * p.T, Ek = g.i / 2 * BOLCMANA_K * p.T;
-      return [["Spiediens p", sk(spiediens / 1000) + " kPa"], ["Iekšējā enerģija U", sk(U) + " J"], ["Vidējā kin. enerģija Ē", zinatniski(Ek) + " J"], ["Molekulu skaits N", zinatniski(p.nu * AVOGADRO)]];
+      return [["Spiediens p", sk(spiediens / 1000) + " kPa"], ["Iekšējā enerģija U", sk(U) + " J"], ["Vidējā enerģija uz molekulu Ē", zinatniski(Ek) + " J"], ["Molekulu skaits N", zinatniski(p.nu * AVOGADRO)]];
     }
   };
   FZ.sims.push(gazesSimulacija);
 
   /* formulu bloks ar ievietotiem skaitļiem (rāda mount() zem simulācijas) */
-  FZ.simEQ.gaze = function (p) {
+  (FZ.simEQ = FZ.simEQ || {}).gaze = function (p) {
     const g = GAZES[p.veids], V = p.V * 1e-3, spiediens = p.nu * R * p.T / V, U = g.i / 2 * p.nu * R * p.T;
     return [
       ["Stāvokļa vienādojums", "p = ν·R·T / V", "p = " + sk(p.nu) + " · 8,31 · " + sk(p.T) + " / " + sk(V) + " = " + sk(spiediens) + " Pa = " + sk(spiediens / 1000) + " kPa"],
       ["Iekšējā enerģija", "U = (i/2)·ν·R·T", "U = (" + g.i + "/2) · " + sk(p.nu) + " · 8,31 · " + sk(p.T) + " = " + sk(U) + " J"],
-      ["Vidējā kinētiskā enerģija", "Ē = (i/2)·k·T", "Ē = (" + g.i + "/2) · 1,38·10⁻²³ · " + sk(p.T) + " = " + zinatniski(g.i / 2 * BOLCMANA_K * p.T) + " J"],
+      ["Vidējā enerģija uz molekulu", "Ē = (i/2)·k·T", "Ē = (" + g.i + "/2) · 1,38·10⁻²³ · " + sk(p.T) + " = " + zinatniski(g.i / 2 * BOLCMANA_K * p.T) + " J"],
       ["Molekulu skaits", "N = ν·N_A", "N = " + sk(p.nu) + " · 6,02·10²³ = " + zinatniski(p.nu * AVOGADRO)],
       ["Temperatūra", "T = t + 273", sk(p.T) + " K = " + sk(p.T - 273) + " °C"]
     ];
@@ -139,12 +163,13 @@
   }
   function generatorsEnergija() {
     const veids = nejaudsIzvele(Object.keys(GAZES)), g = GAZES[veids], nu = nejaudsIzvele([1, 2, 3, 0.5, 1.5]), t = nejaudsIzvele([27, 127, -23, 227]), T = t + 273, U = g.i / 2 * nu * R * T;
-    return { q: g.nosaukums.toLowerCase() + " gāze, ν = " + fmt(nu) + " mol, temperatūra t = " + t + " °C. Cik liela ir tās iekšējā enerģija U (J)?", answer: U, unit: "J",
+    /* nosaukumu vairs nepārvērš uz mazajiem burtiem, lai formulas (He, CO₂) paliktu pareizas */
+    return { q: g.nosaukums + " gāze, ν = " + fmt(nu) + " mol, temperatūra t = " + t + " °C. Cik liela ir tās iekšējā enerģija U (J)?", answer: U, unit: "J",
       risinajums: ["Temperatūra kelvinos: T = t + 273 = " + t + " + 273 = " + T + " K.", "Brīvības pakāpes: i = " + g.i + " (" + g.piemeri + ").", "U = (i/2)·ν·R·T = (" + g.i + "/2) · " + fmt(nu) + " · 8,31 · " + T + " = " + sk(U) + " J."] };
   }
   function generatorsIzmaina() {
     const veids = nejaudsIzvele(Object.keys(GAZES)), g = GAZES[veids], nu = nejaudsIzvele([1, 2, 3, 0.5]), t1 = nejaudsIzvele([20, 27, 0, 100]), dT = nejaudsIzvele([30, 50, 100, 200]), dU = g.i / 2 * nu * R * dT;
-    return { q: g.nosaukums.toLowerCase() + " gāze (ν = " + fmt(nu) + " mol) tiek sasildīta no " + t1 + " °C līdz " + (t1 + dT) + " °C. Cik liela ir iekšējās enerģijas izmaiņa ΔU (J)?", answer: dU, unit: "J",
+    return { q: g.nosaukums + " gāze (ν = " + fmt(nu) + " mol) tiek sasildīta no " + t1 + " °C līdz " + (t1 + dT) + " °C. Cik liela ir iekšējās enerģijas izmaiņa ΔU (J)?", answer: dU, unit: "J",
       risinajums: ["Temperatūras izmaiņa: ΔT = " + (t1 + dT) + " − " + t1 + " = " + dT + " K (ΔT ir vienāda kelvinos un °C).", "Brīvības pakāpes: i = " + g.i + ".", "ΔU = (i/2)·ν·R·ΔT = (" + g.i + "/2) · " + fmt(nu) + " · 8,31 · " + dT + " = " + sk(dU) + " J."] };
   }
 
@@ -244,8 +269,8 @@
       const apgalvojumi = [["Gāzi izotermiski saspiež. Vai ideālas gāzes iekšējā enerģija mainās?", false, "Izotermiskā procesā T nemainās, tāpēc ideālas gāzes U nemainās."],
         ["Gāzi sasilda no 300 K līdz 600 K. Vai iekšējā enerģija palielinās?", true, "U ir proporcionāla T — dubultojot T, dubultojas arī U."],
         ["Ideālas gāzes tilpumu palielina, temperatūra paliek tā pati. Vai iekšējā enerģija mainās?", false, "U ideālai gāzei nav atkarīga no tilpuma, jo molekulas nemijiedarbojas."],
-        ["Vai hēlija un skābekļa molekulu vidējā kinētiskā enerģija ir vienāda pie vienas temperatūras?", true, "Ē_k ir atkarīga tikai no T — tā ir vienāda visām gāzēm pie vienas temperatūras."]];
-      r.innerHTML = "<h2>Enerģija</h2><div class='grid cols-3'>" + [["🔋", "Iekšējā enerģija U", "visu molekulu kustības enerģijas un mijiedarbības enerģijas summa."], ["⚡", "Ideālas gāzes U", "tikai kustības (kinētiskā) enerģija, jo molekulas nemijiedarbojas. Atkarīga no temperatūras un gāzes daudzuma, nevis no tilpuma."], ["🌡️", "Vidējā kin. enerģija Ē_k", "vienas molekulas vidējā kustības enerģija: Ē_k = (3/2)·k·T. Vienāda visām gāzēm pie vienas temperatūras."]]
+        ["Vai hēlija un skābekļa molekulu vidējā translācijas kinētiskā enerģija ir vienāda pie vienas temperatūras?", true, "Translācijas kustības vidējā kinētiskā enerģija Ē_k = (3/2)·k·T ir atkarīga tikai no T — tā ir vienāda visām gāzēm pie vienas temperatūras."]];
+      r.innerHTML = "<h2>Enerģija</h2><div class='grid cols-3'>" + [["🔋", "Iekšējā enerģija U", "visu molekulu kustības enerģijas un mijiedarbības enerģijas summa."], ["⚡", "Ideālas gāzes U", "tikai kustības (kinētiskā) enerģija, jo molekulas nemijiedarbojas. Atkarīga no temperatūras un gāzes daudzuma, nevis no tilpuma."], ["🌡️", "Vidējā kin. enerģija Ē_k", "vienas molekulas vidējā translācijas kustības enerģija: Ē_k = (3/2)·k·T. Vienāda visām gāzēm pie vienas temperatūras."]]
         .map(x => '<div class="card"><div class="icon-lg">' + x[0] + "</div><h3>" + esc(x[1]) + '</h3><p class="muted">' + esc(x[2]) + "</p></div>").join("") + "</div>" +
         '<div class="grid cols-3 mt">' + [["🔥", "Siltums Q", "enerģija, ko pārnes siltuma apmaiņā."], ["🔧", "Darbs A", "enerģijas izmaiņa, kad spēks kaut ko pārvieto (piemēram, saspiež gāzi)."], ["🌡️", "Temperatūra", "rāda molekulu vidējo kustības enerģiju."]]
         .map(x => '<div class="card"><div class="icon-lg">' + x[0] + "</div><h3>" + esc(x[1]) + '</h3><p class="muted">' + esc(x[2]) + "</p></div>").join("") + "</div>" +
@@ -262,7 +287,7 @@
 
     /* 5 · Vienatomu un divatomu gāzes */
     { title: "Vienatomu un divatomu gāzes", render(r) {
-      r.innerHTML = "<h2>Vienatomu un divatomu gāzes</h2><p><b>Brīvības pakāpes i</b> — cik veidos molekula var kustēties un uzkrāt enerģiju. <b>Translācija</b> ir kustība uz priekšu (3 veidi), <b>rotācija</b> — griešanās (divatomu 2 veidi, daudzatomu 3 veidi). Enerģija uz molekulu: <span class='formula'>Ē = (i/2)·k·T</span></p>" +
+      r.innerHTML = "<h2>Vienatomu un divatomu gāzes</h2><p><b>Brīvības pakāpes i</b> — cik veidos molekula var kustēties un uzkrāt enerģiju. <b>Translācija</b> ir kustība uz priekšu (3 veidi), <b>rotācija</b> — griešanās (divatomu 2 veidi, daudzatomu 3 veidi). Vidējā enerģija uz molekulu: <span class='formula'>Ē = (i/2)·k·T</span></p>" +
         "<table><tr><th>Gāze</th><th>Piemēri</th><th>i</th><th>Kā kustas</th></tr>" +
         "<tr><td>Vienatomu</td><td>He, Ne, Ar</td><td><b>3</b></td><td>tikai uz priekšu</td></tr><tr><td>Divatomu</td><td>H₂, N₂, O₂, gaiss</td><td><b>5</b></td><td>uz priekšu un griežas</td></tr><tr><td>Daudzatomu</td><td>CO₂, H₂O, CH₄</td><td><b>6</b></td><td>uz priekšu un griežas (vairāk)</td></tr></table>" +
         '<h3 class="mt">🧪 Salīdzini gāzes</h3><p class="muted">Kreisajā kalkulatorā maini <b>gāzes veidu</b>, bet T, V un ν atstāj tos pašus. Kā mainās U? Kā mainās Ē? Pievērs uzmanību arī tam, cik ātri kustas vieglais hēlijs.</p><div id="g-sim5"></div>';
@@ -284,7 +309,7 @@
         ["Samazini tilpumu uz pusi (piem., 10 → 5 L), temperatūru atstājot tādu pašu.", "Spiediens dubultojas (p ∝ 1/V), bet iekšējā enerģija NEMAINĀS — ideālas gāzes U nav atkarīga no tilpuma."],
         ["Nomaini gāzi no hēlija uz CO₂ pie vienas temperatūras.", "Spiediens paliek tāds pats (pV = νRT neatkarīgs no gāzes veida), bet U aug, jo palielinās brīvības pakāpes i (3 → 6). Hēlija molekulas gan kustas daudz ātrāk, jo tās ir vieglākas."],
         ["Divkāršo gāzes daudzumu ν.", "Spiediens un U abi dubultojas — gāzē ir divreiz vairāk molekulu."],
-        ["Atrodi tādus T, V un ν, lai spiediens būtu apmēram 100 kPa (normālie apstākļi ir 101,3 kPa).", "Piemēram: ν = 1 mol, T = 273 K, V = 22 L dod apmēram 103 kPa — tas ir šis pats 22,4 L molārais tilpums."]];
+        ["Atrodi tādus T, V un ν, lai spiediens būtu apmēram 100 kPa (normālie apstākļi ir 101,3 kPa).", "Piemēram: ν = 1 mol, T = 240 K, V = 20 L dod apmēram 99,7 kPa. Normālos apstākļos (273 K) 1 mols aizņem 22,4 L, bet simulācijā maksimālais tilpums ir 20 L."]];
       r.innerHTML = "<h2>Eksperimentē ar simulāciju</h2><p class='muted'>Izmēģini katru izaicinājumu un tikai tad atver atbildi. Vispirms pieraksti savu prognozi!</p>" +
         '<div id="g-sim7"></div><h3 class="mt">🎯 Izaicinājumi</h3>' +
         uzdevumi.map((u, k) => '<div class="card" style="margin-bottom:10px"><p><b>' + (k + 1) + ".</b> " + esc(u[0]) + '</p><button class="btn sm" data-k="' + k + '">Parādīt atbildi</button><div class="fb mt" id="iz-' + k + '" style="display:none">' + esc(u[1]) + "</div></div>").join("");
@@ -322,7 +347,7 @@
 
   /* ---------- tēmas reģistrācija ---------- */
   FZ.topics.push({ id: TEMAS_ID, no: 2, icon: "🎈", title: "Ideāla gāze un iekšējā enerģija", grade: "Siltumfizika", desc: "Gāzes modelis, stāvokļa vienādojums, brīvības pakāpes un iekšējā enerģija ar interaktīvu simulāciju.", steps: soli });
-  FZ.comingSoon = FZ.comingSoon.filter(x => x !== "Siltumfizika");
+  if (FZ.comingSoon) FZ.comingSoon = FZ.comingSoon.filter(x => x !== "Siltumfizika");
 
   /* ---------- ieraksti skolotājam (meklēšana bez diakritikām) ---------- */
   if (FZ.tutorKB) {
@@ -338,7 +363,7 @@
       { keys: ["ieksej", "energij", "brivibas", "vienatom", "divatom", "izotermisk"], title: "Iekšējā enerģija", l: [
         "Ideālas gāzes iekšējā enerģija ir tikai molekulu kinētiskā enerģija: U = (i/2)·ν·R·T. Tā atkarīga no temperatūras un gāzes daudzuma, nevis no tilpuma.",
         "Brīvības pakāpes i: vienatomu gāzei 3 (He, Ne, Ar), divatomu 5 (H₂, N₂, O₂, gaiss), daudzatomu 6 (CO₂, H₂O, CH₄). Izmaiņa: ΔU = (i/2)·ν·R·ΔT, un ΔT ir vienāda kelvinos un °C.",
-        "Vidējā kinētiskā enerģija vienai molekulai Ē = (i/2)·k·T (vienatomu (3/2)·k·T) un pie vienas temperatūras ir vienāda visām gāzēm. Izotermiskā procesā T nemainās, tāpēc ideālas gāzes U arī nemainās."] }
+        "Vienas molekulas vidējā enerģija ir Ē = (i/2)·k·T. Translācijas kustības vidējā kinētiskā enerģija (3/2)·k·T pie vienas temperatūras ir vienāda visām gāzēm. Izotermiskā procesā T nemainās, tāpēc ideālas gāzes U arī nemainās."] }
     );
   }
 })();
