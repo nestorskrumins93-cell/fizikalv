@@ -88,12 +88,12 @@
   };
 
   /* ---------- Maršrutēšana ---------- */
-  const routes = { sakums: "dashboard", temas: "topics", tema: "lesson", simulacijas: "sims", kalkulators: "calc", uzdevumi: "tests", skolotajs: "tutor", sasniegumi: "ach", profils: "profile" };
+  const routes = { sakums: "dashboard", temas: "topics", tema: "lesson", simulacijas: "sims", uzdevumi: "tests", skolotajs: "tutor", sasniegumi: "ach", profils: "profile" };
   let cleanup = null;
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
     const parts = location.hash.replace(/^#\/?/, "").split("/"), name = parts[0] || "sakums", key = routes[name] || "dashboard";
-    $$("#nav a").forEach(a => a.classList.toggle("active", a.dataset.route === name || (name === "tema" && a.dataset.route === "temas") || (name === "kalkulators" && a.dataset.route === "simulacijas")));
+    $$("#nav a").forEach(a => a.classList.toggle("active", a.dataset.route === name || (name === "tema" && a.dataset.route === "temas")));
     const root = $("#view"); root.innerHTML = "";
     const c = FZ.views[key](root, parts.slice(1)); if (typeof c === "function") cleanup = c;
     FZ.refreshSide(); closeMenu();

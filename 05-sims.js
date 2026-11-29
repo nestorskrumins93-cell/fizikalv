@@ -233,7 +233,7 @@
     const p = {};
     sim.params.forEach(q => p[q.id] = q.value);
     let calcTime = 1;
-    box.innerHTML = '<div class="sim-wrap"><div class="sim-side"><div class="card simcalc" id="simcalc"></div></div><div class="sim-main"><canvas class="sim"></canvas><div class="row mt"><button class="btn" id="pp">▶ Atsākt</button><button class="btn" id="rs">↺ No sākuma</button></div></div></div>';
+    box.innerHTML = '<div class="sim-wrap"><div class="sim-side"><div class="card simcalc" id="simcalc"></div></div><div class="sim-main"><canvas class="sim"></canvas><div class="row mt"><button class="btn" id="pp">⏸ Pauze</button><button class="btn" id="rs">↺ No sākuma</button></div></div></div>';
     const cv = FZ.$("canvas", box), ctx = cv.getContext("2d");
     const calcBox = FZ.$("#simcalc", box);
     calcBox.innerHTML = '<h2 style="margin:0 0 6px">🧮 Kalkulators</h2><p class="muted" style="margin:0 0 10px">Maini lielumus — simulācija atjaunosies automātiski.</p><div class="simcalc-fields" id="simcalc-fields"></div><div id="simcalc-result" class="mt" aria-live="polite"></div>';
@@ -243,7 +243,7 @@
       : '<label class="f">' + esc(q.label) + ' (' + esc(q.unit || "bez mērvienības") + ')<input type="number" data-cp="' + q.id + '" min="' + q.min + '" max="' + q.max + '" step="' + q.step + '" value="' + q.value + '"></label>').join("") +
       '<label class="f">Laiks t (s)<input type="number" data-cp="calcTime" min="0" max="60" step="0.1" value="1"></label>';
 
-    let st = sim.reset(p), running = false, last = performance.now(), raf, W = 600;
+    let st = sim.reset(p), running = true, elapsed = 0, calcError = false, lastRender = 0, last = performance.now(), raf, W = 600;
     const H = 250;
     function fit() {
       const w = cv.parentElement.clientWidth || 600, d = window.devicePixelRatio || 1;
@@ -272,7 +272,29 @@
       return next;
     }
 
-    function updateFromCalculator() {
+    function timeOf() {
+      if (["freefall", "motion", "newton", "waves"].includes(sim.id)) return st.t || 0;
+      if (sim.id === "incline") { const a = sim.acc(p); return a > 0 ? st.v / a : 0; }
+      return elapsed;
+    }
+    function renderResults(force) {
+      if (calcError) return;
+      const t = timeOf(), values = sim.read(p, st);
+      if (!values.some(v => /^Laiks/.test(v[0]))) values.push(["Laiks t", fmt(t) + " s"]);
+      if (sim.id === "pendulum") values.push(["Svārstību skaits", fmt(t / (2 * PI * Math.sqrt(p.L / p.g)))]);
+      if (sim.id === "waves") values.push(["Svārstību skaits", fmt(t * p.f)]);
+      if (sim.id === "circuit") values.push(["Elektriskais lādiņš Q = I·t", fmt(sim.calc(p).I * t) + " C"]);
+      if (sim.id === "refraction") values.pop();
+      const html = '<h3 style="margin:10px 0 6px">Rezultāti</h3><div class="readout simcalc-results">' +
+        values.map(v => "<div><small>" + esc(v[0]) + "</small><b>" + esc(v[1]) + "</b></div>").join("") +
+        '</div><div class="eqs simcalc-equations">' + eqHTML(sim, p, st) + "</div>";
+      if (force || html !== calcResult._h) { calcResult.innerHTML = html; calcResult._h = html; }
+      const tf = FZ.$('[data-cp="calcTime"]', calcBox);
+      if (running && tf && document.activeElement !== tf) tf.value = Math.round(Math.min(t, 60) * 10) / 10;
+    }
+    function setRunning(on) { running = on; FZ.$("#pp", box).textContent = on ? "⏸ Pauze" : "▶ Atsākt"; }
+
+    function updateFromCalculator(e) {
       const next = {};
       for (const q of sim.params) {
         const field = FZ.$('[data-cp="' + q.id + '"]', calcBox);
@@ -280,7 +302,8 @@
         else {
           const value = FZ.parseNum(field.value);
           if (!isFinite(value) || value < q.min || value > q.max) {
-            calcResult.innerHTML = '<p class="no">„' + esc(q.label) + '” jābūt robežās no ' + q.min + ' līdz ' + q.max + '.</p>';
+            calcError = true;
+            calcResult.innerHTML = '<p class="no">„' + esc(q.label) + '” jābūt robežās no ' + q.min + ' līdz ' + q.max + '.</p>'; calcResult._h = null;
             return;
           }
           next[q.id] = value;
@@ -289,32 +312,25 @@
       const timeField = FZ.$('[data-cp="calcTime"]', calcBox);
       const timeValue = FZ.parseNum(timeField.value);
       if (!isFinite(timeValue) || timeValue < 0 || timeValue > 60) {
-        calcResult.innerHTML = '<p class="no">Laikam jābūt no 0 līdz 60 sekundēm.</p>';
+        calcError = true;
+        calcResult.innerHTML = '<p class="no">Laikam jābūt no 0 līdz 60 sekundēm.</p>'; calcResult._h = null;
         return;
       }
-      calcTime = timeValue;
+      calcError = false;
       Object.assign(p, next);
-      st = stateAtTime(p, calcTime);
-      running = false;
-      const pause = FZ.$("#pp", box);
-      pause.textContent = "▶ Atsākt";
-      const values = sim.read(p, st);
-      values.push(["Ievadītais laiks", fmt(calcTime) + " s"]);
-      if (sim.id === "pendulum") values.push(["Svārstību skaits", fmt(calcTime / (2 * PI * Math.sqrt(p.L / p.g)))]);
-      if (sim.id === "waves") values.push(["Svārstību skaits", fmt(calcTime * p.f)]);
-      if (sim.id === "circuit") values.push(["Elektriskais lādiņš Q = I·t", fmt(sim.calc(p).I * calcTime) + " C"]);
-      if (sim.id === "refraction") values.push(["Piezīme", "Laiks neietekmē gaismas laušanas leņķi."]);
-      calcResult.innerHTML = '<h3 style="margin:10px 0 6px">Rezultāti</h3><div class="readout simcalc-results">' +
-        values.map(v => "<div><small>" + esc(v[0]) + "</small><b>" + esc(v[1]) + "</b></div>").join("") +
-        '</div><div class="eqs simcalc-equations">' + eqHTML(sim, p, st) + "</div>";
+      if (e && e.target && e.target.dataset && e.target.dataset.cp === "calcTime") {
+        // laiks mainīts: simulācija pārlec uz šo brīdi un apstājas
+        calcTime = timeValue; elapsed = timeValue; st = stateAtTime(p, timeValue); setRunning(false);
+      } else {
+        // mainīts kāds lielums: simulācija sākas no jauna ar jaunajām vērtībām
+        st = sim.reset(p); elapsed = 0; setRunning(true);
+      }
+      renderResults(true);
     }
 
     calcFields.addEventListener("input", updateFromCalculator);
     calcFields.addEventListener("change", updateFromCalculator);
-    FZ.$("#pp", box).onclick = e => {
-      running = !running;
-      e.currentTarget.textContent = running ? "⏸ Pauze" : "▶ Atsākt";
-    };
+    FZ.$("#pp", box).onclick = () => setRunning(!running);
     FZ.$("#rs", box).onclick = () => {
       calcFields.querySelectorAll("[data-cp]").forEach(field => {
         const q = sim.params.find(x => x.id === field.dataset.cp);
@@ -328,7 +344,8 @@
     function frame(now) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (running) sim.step(st, p, dt);
+      if (running) { sim.step(st, p, dt); elapsed += dt; }
+      if (now - lastRender > 100) { lastRender = now; renderResults(); }
       ctx.clearRect(0, 0, W, H);
       sim.draw(ctx, W, H, p, st, pal());
       raf = requestAnimationFrame(frame);
@@ -339,13 +356,9 @@
 
   FZ.views.sims = function (root, rest) {
     const id = rest && rest[0], sim = sims.find(s => s.id === id);
-    if (id === "kalkulators") {
-      root.innerHTML = '<div class="crumbs"><a href="#/simulacijas">← Visas simulācijas</a></div><div id="calcbox"></div>';
-      return FZ.views.calc(FZ.$("#calcbox", root));
-    }
     if (!sim) {
       store.visit({ route: "simulacijas", title: "Simulācijas" });
-      root.innerHTML = '<div class="page-head"><h1>🧪 Simulācijas</h1><p>Eksperimentē ar fizikas likumiem: maini parametrus un redzi rezultātu uzreiz.</p></div><div class="grid auto"><a class="card link sim-card" href="#/simulacijas/kalkulators"><div class="icon-lg">🧮</div><h3>Formulu kalkulators</h3><p class="muted">Izvēlies formulu, ievadi lielumus un redzi risinājumu pa soļiem. Ar mērvienību pārveidotāju.</p>' + (store.get().flags.calc ? '<span class="tag good">Izmēģināts</span>' : "") + '</a>' +
+      root.innerHTML = '<div class="page-head"><h1>🧪 Simulācijas</h1><p>Eksperimentē ar fizikas likumiem: maini parametrus un redzi rezultātu uzreiz.</p></div><div class="grid auto">' +
         sims.map(s => '<a class="card link sim-card" href="#/simulacijas/' + s.id + '"><div class="icon-lg">' + s.icon + "</div><h3>" + esc(s.title) + '</h3><p class="muted">' + esc(s.desc) + "</p>" + (store.get().flags["sim:" + s.id] ? '<span class="tag good">Izmēģināts</span>' : "") + "</a>").join("") + "</div>";
       return;
     }
