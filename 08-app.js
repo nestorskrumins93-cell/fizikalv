@@ -22,9 +22,9 @@
     const days = []; for (let k = 6; k >= 0; k--) { const d = new Date(); d.setDate(d.getDate() - k); days.push([["Sv", "P", "O", "T", "C", "Pk", "S"][d.getDay()], s.xpLog[store.dayKey(d)] || 0]); }
     const mx = Math.max(20, ...days.map(d => d[1]));
     const chart = '<svg viewBox="0 0 420 170" style="width:100%">' + days.map((d, i) => { const hh = Math.round(d[1] / mx * 110), x = 15 + i * 58; return '<rect x="' + x + '" y="' + (130 - hh) + '" width="38" height="' + hh + '" rx="8" fill="url(#gr)"/><text x="' + (x + 19) + '" y="152" text-anchor="middle" font-size="13" fill="currentColor" opacity=".7">' + d[0] + '</text><text x="' + (x + 19) + '" y="' + (124 - hh) + '" text-anchor="middle" font-size="12" fill="currentColor">' + (d[1] || "") + "</text>"; }).join("") +
-      '<defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs></svg>';
+      '<defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f48ff"/><stop offset="1" stop-color="#8f1eae"/></linearGradient></defs></svg>';
     root.innerHTML =
-      '<div class="hero"><svg class="atom" viewBox="0 0 48 48"><g fill="none" stroke="#8b5cf6" stroke-width="1"><ellipse cx="24" cy="24" rx="20" ry="8"/><ellipse cx="24" cy="24" rx="20" ry="8" transform="rotate(60 24 24)"/><ellipse cx="24" cy="24" rx="20" ry="8" transform="rotate(120 24 24)"/></g><circle cx="24" cy="24" r="2.5" fill="#22d3ee"/></svg>' +
+      '<div class="hero"><img class="atom" src="logo.svg" alt="">' +
       "<h1>" + hello + ", " + esc(s.name || "skolēn") + "! 👋</h1><p class='muted'>Šodien ir lieliska diena, lai uzzinātu kaut ko jaunu par fiziku.</p>" +
       '<div class="row"><a class="btn primary" href="' + cont + '">▶ Turpināt mācīties</a><a class="btn" href="#/simulacijas">🧪 Simulācijas</a>' +
       (s.name ? "" : '<input type="text" id="nm" placeholder="Kā tevi sauc?" style="max-width:200px">') + "</div></div>" +
