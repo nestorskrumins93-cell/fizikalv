@@ -12,6 +12,9 @@
     return;
   }
   const sb = window.supabaseKlients = window.supabase.createClient(ADRESE, ATSLEGA, { auth: { flowType: "pkce" } });
+  /* atceramies, ka tika prasīta paroles atjaunošana (saite der 1 stundu, tajā pašā pārlūkā) */
+  const AT = "fizikalv:atjaunot";
+  const atjaunosana = () => { try { return Date.now() - Number(localStorage.getItem(AT)) < 36e5; } catch (e) { return false; } };
   let lietotajs = null, ielade = false, taimeris = null, jaunaParole = false;
 
   /* apvieno viesa (a) un mākoņa (b) progresu: skaitļi — lielākais, saraksti — apvienoti, teksti — viesa, ja nav tukšs */
@@ -51,8 +54,8 @@
 
   sb.auth.onAuthStateChange((ev, ses) => {
     lietotajs = ses ? ses.user : null;
-    if (ev === "PASSWORD_RECOVERY") { jaunaParole = true; location.hash = "#/konts"; setTimeout(parzimet, 0); }
-    else if (lietotajs && !ielade && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION")) setTimeout(sinhronizet, 0);
+    if (ev === "PASSWORD_RECOVERY" || (ev === "SIGNED_IN" && atjaunosana())) { jaunaParole = true; location.hash = "#/konts"; setTimeout(parzimet, 0); }
+    if (lietotajs && !ielade && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION")) setTimeout(sinhronizet, 0);
   });
 
   FZ.views.konts = function (root) {
@@ -63,7 +66,8 @@
       $("#sg", root).onclick = async () => {
         const { error } = await sb.auth.updateUser({ password: $("#jp", root).value });
         if (error) return ($("#zin", root).innerHTML = '<span class="no">' + esc(error.message) + "</span>");
-        jaunaParole = false; FZ.toast("Parole nomainīta"); parzimet();
+        jaunaParole = false; try { localStorage.removeItem(AT); } catch (e) {}
+        FZ.toast("Parole nomainīta"); parzimet();
       };
       return;
     }
@@ -92,6 +96,7 @@
     });
 
     darit("#pi", async () => {
+      try { localStorage.removeItem(AT); } catch (e) {}
       const r = await sb.auth.signInWithPassword(dati());
       if (!r.error) location.hash = "#/sakums";
       return { error: r.error, zinojums: "" };
@@ -101,6 +106,7 @@
       return { error: r.error, zinojums: r.data && r.data.session ? "Konts izveidots!" : "Pārbaudi e-pastu un apstiprini reģistrāciju." };
     });
     darit("#ai", async () => {
+      try { localStorage.setItem(AT, Date.now()); } catch (e) {}
       const r = await sb.auth.resetPasswordForEmail(dati().email, { redirectTo: atpakal });
       return { error: r.error, zinojums: "Ja šāds konts pastāv, uz e-pastu atnāks saite paroles maiņai." };
     });
