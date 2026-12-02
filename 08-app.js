@@ -88,7 +88,7 @@
   };
 
   /* ---------- Maršrutēšana ---------- */
-  const routes = { sakums: "dashboard", temas: "topics", tema: "lesson", simulacijas: "sims", uzdevumi: "tests", skolotajs: "tutor", sasniegumi: "ach", profils: "profile" };
+  const routes = { sakums: "dashboard", temas: "topics", tema: "lesson", simulacijas: "sims", uzdevumi: "tests", skolotajs: "tutor", sasniegumi: "ach", profils: "profile", konts: "konts" };
   let cleanup = null;
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }

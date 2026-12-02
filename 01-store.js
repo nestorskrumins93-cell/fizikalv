@@ -13,7 +13,7 @@ window.FZ = window.FZ || { views: {} };
   let s;
   try { s = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { s = defaults(); }
 
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} FZ.onSave && FZ.onSave(); }
   function level() { return Math.floor(s.xp / 100) + 1; }
   function touchDay() {
     const t = dayKey();
